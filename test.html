@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cat & Mouse Chase!</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Black+Ops+One&family=Share+Tech+Mono&display=swap');
+
+        body {
+            margin: 0;
+            overflow: hidden;
+            font-family: 'Share Tech Mono', monospace;
+            background-color: #0d0d1a;
+            /* Tactical Grid Background */
+            background-image: 
+                linear-gradient(rgba(0, 255, 204, 0.1) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(0, 255, 204, 0.1) 1px, transparent 1px);
+            background-size: 50px 50px;
+            user-select: none;
+            
+            /* Magic trick to turn the cursor into a Cat Emoji */
+            cursor: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='40' height='40'><text y='30' font-size='30'>🐱</text></svg>") 16 16, auto;
+            
+            /* Flashing Sirens Effect */
+            animation: sirens 1.5s infinite;
+        }
+
+        @keyframes sirens {
+            0% { box-shadow: inset 0 0 150px rgba(255, 0, 0, 0.2); }
+            50% { box-shadow: inset 0 0 150px rgba(0, 68, 255, 0.2); }
+            100% { box-shadow: inset 0 0 150px rgba(255, 0, 0, 0.2); }
+        }
+
+        #scoreboard {
+            position: absolute;
+            top: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(10, 10, 20, 0.95);
+            border: 3px solid #00ffcc;
+            border-radius: 5px;
+            padding: 15px 40px;
+            text-align: center;
+            font-size: 24px;
+            box-shadow: 0 0 20px rgba(0, 255, 204, 0.5);
+            z-index: 100;
+            pointer-events: none;
+        }
+
+        .title {
+            font-family: 'Black Ops One', cursive;
+            color: #ff3333;
+            font-size: 28px;
+            letter-spacing: 2px;
+            margin-bottom: 5px;
+            text-shadow: 2px 2px 0px #000;
+        }
+
+        #balance {
+            color: #ffaa00; /* Cheese color */
+            font-weight: bold;
+            font-size: 38px;
+            text-shadow: 0 0 10px #ffaa00;
+        }
+
+        .negative-balance {
+            color: #ff3333 !important;
+            text-shadow: 0 0 10px #ff3333 !important;
+        }
+
+        #game-area {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+        }
+
+        /* The Target - Mouse */
+        #target-container {
+            position: absolute;
+            width: 120px;
+            text-align: center;
+            transition: top 0.1s ease-out, left 0.1s ease-out, transform 0.2s;
+            cursor: pointer;
+            z-index: 50;
+        }
+
+        #target-container::before {
+            content: 'SQUEAK!';
+            position: absolute;
+            top: -20px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: #ff3333;
+            color: white;
+            font-weight: bold;
+            padding: 2px 10px;
+            border-radius: 3px;
+            font-size: 14px;
+            letter-spacing: 1px;
+            box-shadow: 0 0 10px #ff3333;
+        }
+
+        #mouse-emoji {
+            font-size: 100px;
+            line-height: 1;
+            filter: drop-shadow(0 0 15px rgba(255, 255, 255, 0.4));
+            pointer-events: none; /* Let the container handle clicks */
+        }
+
+        #target-container:active {
+            transform: scale(0.8) rotate(15deg);
+        }
+
+        /* Obstacles - Guard Dogs */
+        .obstacle {
+            position: absolute;
+            font-size: 60px;
+            cursor: not-allowed;
+            z-index: 40;
+            animation: dropIn 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+            filter: drop-shadow(0 5px 5px rgba(0,0,0,0.8));
+        }
+
+        @keyframes dropIn {
+            0% { transform: translateY(-100px) scale(0.5); opacity: 0; }
+            100% { transform: translateY(0) scale(1); opacity: 1; }
+        }
+
+        /* Floating text animation */
+        .floating-text {
+            position: absolute;
+            font-size: 24px;
+            font-weight: bold;
+            pointer-events: none;
+            animation: floatUp 1s ease-out forwards;
+            z-index: 200;
+            text-shadow: 2px 2px 0 #000;
+        }
+
+        @keyframes floatUp {
+            0% { opacity: 1; transform: translateY(0) scale(1); }
+            100% { opacity: 0; transform: translateY(-50px) scale(1.5); }
+        }
+    </style>
+</head>
+<body>
+
+    <div id="scoreboard">
+        <div class="title">CAT & MOUSE CHASE</div>
+        CHEESE STOLEN: <span id="balance">0</span> 🧀
+        <div style="font-size: 14px; color: #ff3333; margin-top: 5px;">WARNING: Do NOT wake the Guard Dogs!</div>
+    </div>
+
+    <div id="game-area">
+        <div id="target-container">
+            <div id="mouse-emoji">🐭</div>
+        </div>
+    </div>
+
+    <script>
+        let balance = 0;
+        let currentSize = 100; // Starting font size for the mouse
+        let speed = 1100; 
+        let moveTimer;
+        
+        const targetContainer = document.getElementById('target-container');
+        const mouseEmoji = document.getElementById('mouse-emoji');
+        const balanceDisplay = document.getElementById('balance');
+        const gameArea = document.getElementById('game-area');
+
+        // Updated insults for a clumsy cat
+        const missInsults = ["MISSED!", "CLUMSY CAT!", "SWIPED AIR!", "LOST BALANCE!"];
+
+        function updateBalanceDisplay() {
+            balanceDisplay.innerText = balance.toLocaleString();
+            if (balance < 0) {
+                balanceDisplay.classList.add('negative-balance');
+            } else {
+                balanceDisplay.classList.remove('negative-balance');
+            }
+        }
+
+        function createFloatingText(x, y, text, color) {
+            const el = document.createElement('div');
+            el.className = 'floating-text';
+            el.style.left = `${x}px`;
+            el.style.top = `${y}px`;
+            el.style.color = color;
+            el.innerText = text;
+            document.body.appendChild(el);
+            setTimeout(() => el.remove(), 1000);
+        }
+
+        function moveMouse() {
+            // Use the current size to calculate boundaries so it doesn't go off screen
+            const maxX = window.innerWidth - currentSize;
+            const maxY = window.innerHeight - currentSize;
+            
+            // Keep him away from the top scoreboard
+            const randomX = Math.floor(Math.random() * maxX);
+            const randomY = Math.floor(Math.random() * (maxY - 150)) + 150; 
+
+            targetContainer.style.left = `${randomX}px`;
+            targetContainer.style.top = `${randomY}px`;
+
+            clearInterval(moveTimer);
+            moveTimer = setInterval(moveMouse, speed);
+        }
+
+        // --- NEW MECHANIC: SPAWN OBSTACLES (Guard Dogs) ---
+        function spawnObstacle() {
+            const obs = document.createElement('div');
+            obs.className = 'obstacle';
+            obs.innerText = '🐶'; // Guard Dog emoji
+            
+            const maxX = window.innerWidth - 60; 
+            const maxY = window.innerHeight - 60;
+            
+            const randomX = Math.floor(Math.random() * maxX);
+            const randomY = Math.floor(Math.random() * (maxY - 150)) + 150;
+            
+            obs.style.left = `${randomX}px`;
+            obs.style.top = `${randomY}px`;
+
+            // Hitting an obstacle is a MASSIVE penalty
+            obs.addEventListener('mousedown', (e) => {
+                e.stopPropagation();
+                const penalty = Math.floor(Math.random() * 3000) + 2000; 
+                balance -= penalty;
+                updateBalanceDisplay();
+                createFloatingText(e.clientX, e.clientY, `BITTEN! -$${penalty}`, '#ff3333');
+            });
+
+            gameArea.appendChild(obs);
+        }
+
+        // Spawn a new dog every 4 seconds
+        setInterval(spawnObstacle, 4000);
+
+        // --- THE CATCH MECHANIC ---
+        targetContainer.addEventListener('mousedown', (e) => {
+            e.stopPropagation(); // Prevents background click penalty
+            
+            const reward = Math.floor(Math.random() * 5000) + 1000;
+            balance += reward;
+            updateBalanceDisplay();
+            
+            createFloatingText(e.clientX, e.clientY, `CAUGHT! +${reward}🧀`, '#00ffcc');
+
+            // Shrink and speed up the mouse to make it harder
+            if (currentSize > 30) {
+                currentSize *= 0.95; 
+                targetContainer.style.width = `${currentSize + 20}px`;
+                mouseEmoji.style.fontSize = `${currentSize}px`; // Shrink the emoji itself
+            }
+            if (speed > 250) {
+                speed -= 75; 
+            }
+
+            moveMouse();
+        });
+
+        // --- THE EVASION MECHANIC ---
+        targetContainer.addEventListener('mouseenter', () => {
+            if (Math.random() > 0.2) { // 80% chance to dodge the mouse
+                moveMouse();
+            }
+        });
+
+        // --- THE MISS PENALTY MECHANIC ---
+        gameArea.addEventListener('mousedown', (e) => {
+            const penalty = Math.floor(Math.random() * 1000) + 500;
+            balance -= penalty;
+            updateBalanceDisplay();
+
+            const randomInsult = missInsults[Math.random() * missInsults.length | 0];
+            createFloatingText(e.clientX, e.clientY, `${randomInsult} -${penalty}🧀`, '#ff3333');
+        });
+
+        // Initialize the game
+        moveMouse();
+    </script>
+</body>
+</html>
